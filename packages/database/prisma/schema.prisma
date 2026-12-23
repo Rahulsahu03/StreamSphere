@@ -1,0 +1,618 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  VIEWER
+  CONTENT_EDITOR
+  MEDIA_OPS
+  SUBSCRIPTION_SUPPORT
+  ADMIN
+}
+
+enum ContentType {
+  MOVIE
+  SERIES
+}
+
+enum ContentStatus {
+  DRAFT
+  PROCESSING
+  PUBLISHED
+  UNPUBLISHED
+  ARCHIVED
+}
+
+enum PlanTier {
+  FREE
+  STANDARD
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum DeviceType {
+  WEB
+  MOBILE
+  TV
+  TABLET
+}
+
+enum MediaAssetStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum ProcessingJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  RETRYING
+  CANCELED
+}
+
+enum PlaybackSessionStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+  EXPIRED
+  REVOKED
+}
+
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model RoleDefinition {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        UserRole @unique
+  description String
+  permissions Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id               String           @id @default(uuid()) @db.Uuid
+  email            String           @unique
+  passwordHash     String
+  displayName      String
+  avatarUrl        String?
+  role             UserRole         @default(VIEWER)
+  roleId           String?          @db.Uuid
+  roleDefinition   RoleDefinition?  @relation(fields: [roleId], references: [id])
+  isActive         Boolean          @default(true)
+  isDemo           Boolean          @default(false)
+  lastLoginAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  refreshSessions  RefreshSession[]
+  subscriptions    Subscription[]
+  entitlements     Entitlement[]
+  devices          Device[]
+  playbackSessions PlaybackSession[]
+  watchProgress    WatchProgress[]
+  watchHistory     WatchHistory[]
+  playlists        Playlist[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]       @relation("AuditActor")
+  supportRequests  SupportRequest[] @relation("SupportUser")
+  assignedSupports SupportRequest[] @relation("SupportAgent")
+  uploadedAssets   MediaAsset[]     @relation("AssetUploader")
+
+  @@index([role])
+  @@index([isActive])
+  @@map("users")
+}
+
+model RefreshSession {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String    @unique
+  tokenFamily       String    @db.Uuid
+  replacedByTokenId String?   @db.Uuid
+  deviceId          String?   @db.Uuid
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokeReason      String?
+  createdAt         DateTime  @default(now())
+
+  @@index([userId])
+  @@index([tokenFamily])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model Category {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  contents    Content[]
+
+  @@map("categories")
+}
+
+model Genre {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @unique
+  slug          String         @unique
+  createdAt     DateTime       @default(now())
+  contentGenres ContentGenre[]
+
+  @@map("genres")
+}
+
+model Content {
+  id              String          @id @default(uuid()) @db.Uuid
+  title           String
+  slug            String          @unique
+  synopsis        String
+  type            ContentType
+  status          ContentStatus   @default(DRAFT)
+  releaseYear     Int
+  maturityRating  String
+  durationSeconds Int             @default(0)
+  requiredTier    PlanTier        @default(FREE)
+  featured        Boolean         @default(false)
+  posterUrl       String?
+  backdropUrl     String?
+  trailerUrl      String?
+  viewCount       Int             @default(0)
+  publishedAt     DateTime?
+  categoryId      String          @db.Uuid
+  category        Category        @relation(fields: [categoryId], references: [id])
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  metadata        ContentMetadata?
+  genres          ContentGenre[]
+  episodes        Episode[]
+  mediaAssets     MediaAsset[]
+  thumbnails      Thumbnail[]
+  entitlements    Entitlement[]
+  playbackSessions PlaybackSession[]
+  watchProgress   WatchProgress[]
+  watchHistory    WatchHistory[]
+  playlistItems   PlaylistItem[]
+
+  @@index([status, requiredTier])
+  @@index([type, status])
+  @@index([categoryId])
+  @@index([featured])
+  @@index([createdAt])
+  @@map("contents")
+}
+
+model ContentGenre {
+  contentId String  @db.Uuid
+  genreId   String  @db.Uuid
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  genre     Genre   @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, genreId])
+  @@index([genreId])
+  @@map("content_genres")
+}
+
+model ContentMetadata {
+  id            String   @id @default(uuid()) @db.Uuid
+  contentId     String   @unique @db.Uuid
+  content       Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  director      String?
+  cast          String[] @default([])
+  language      String   @default("English")
+  country       String   @default("US")
+  subtitles     String[] @default(["en"])
+  tags          String[] @default([])
+  schemaVersion String   @default("1.0.0")
+  extra         Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("content_metadata")
+}
+
+model Episode {
+  id              String   @id @default(uuid()) @db.Uuid
+  contentId       String   @db.Uuid
+  content         Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  seasonNumber    Int
+  episodeNumber   Int
+  title           String
+  synopsis        String?
+  durationSeconds Int      @default(0)
+  thumbnailUrl    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  mediaAssets      MediaAsset[]
+  playbackSessions PlaybackSession[]
+  watchProgress    WatchProgress[]
+  watchHistory     WatchHistory[]
+
+  @@unique([contentId, seasonNumber, episodeNumber])
+  @@index([contentId])
+  @@map("episodes")
+}
+
+model MediaAsset {
+  id               String           @id @default(uuid()) @db.Uuid
+  contentId        String           @db.Uuid
+  content          Content          @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episodeId        String?          @db.Uuid
+  episode          Episode?         @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  uploadedById     String?          @db.Uuid
+  uploadedBy       User?            @relation("AssetUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  originalFilename String
+  mimeType         String
+  fileSizeBytes    BigInt
+  storageBucket    String
+  storageKey       String
+  checksumSha256   String?
+  durationSeconds  Int?
+  width            Int?
+  height           Int?
+  videoCodec       String?
+  audioCodec       String?
+  status           MediaAssetStatus @default(PENDING_UPLOAD)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  renditions     Rendition[]
+  thumbnails     Thumbnail[]
+  processingJobs ProcessingJob[]
+
+  @@index([contentId])
+  @@index([status])
+  @@map("media_assets")
+}
+
+model Rendition {
+  id           String     @id @default(uuid()) @db.Uuid
+  mediaAssetId String     @db.Uuid
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  quality      String     // e.g. "360p", "720p", "1080p"
+  width        Int
+  height       Int
+  bitrateKbps  Int
+  codec        String     @default("h264")
+  format       String     @default("hls") // hls | mp4
+  storageKey   String
+  playlistKey  String?
+  sizeBytes    BigInt     @default(0)
+  isReady      Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+
+  @@unique([mediaAssetId, quality, format])
+  @@index([mediaAssetId])
+  @@map("renditions")
+}
+
+model Thumbnail {
+  id           String      @id @default(uuid()) @db.Uuid
+  contentId    String      @db.Uuid
+  content      Content     @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  mediaAssetId String?     @db.Uuid
+  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  storageKey   String
+  publicUrl    String
+  width        Int         @default(1280)
+  height       Int         @default(720)
+  timestampSec Int         @default(0)
+  isPrimary    Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+
+  @@index([contentId])
+  @@map("thumbnails")
+}
+
+model ProcessingJob {
+  id             String              @id @default(uuid()) @db.Uuid
+  mediaAssetId   String              @db.Uuid
+  mediaAsset     MediaAsset          @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  idempotencyKey String              @unique
+  jobType        String              @default("TRANSCODE_AND_PROBE")
+  status         ProcessingJobStatus @default(QUEUED)
+  attempts       Int                 @default(0)
+  maxAttempts    Int                 @default(3)
+  progressPct    Int                 @default(0)
+  workerId       String?
+  errorMessage   String?
+  logs           Json                @default("[]")
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([mediaAssetId])
+  @@index([status])
+  @@map("processing_jobs")
+}
+
+model SubscriptionPlan {
+  id                   String         @id @default(uuid()) @db.Uuid
+  name                 String         @unique
+  tier                 PlanTier       @unique
+  description          String
+  priceCents           Int            // Integer minor units (e.g. 999 = $9.99)
+  currency             String         @default("USD")
+  billingIntervalDays  Int            @default(30)
+  maxQuality           String         @default("720p")
+  maxDevices           Int            @default(2)
+  maxConcurrentStreams Int            @default(1)
+  features             String[]       @default([])
+  isActive             Boolean        @default(true)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  subscriptions        Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @db.Uuid
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId             String             @db.Uuid
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime           @default(now())
+  currentPeriodEnd   DateTime
+  cancelAtPeriodEnd  Boolean            @default(false)
+  provider           String             @default("sandbox")
+  externalSubId      String?            @unique
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([userId, status])
+  @@index([currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model Entitlement {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId String?   @db.Uuid
+  content   Content?  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  tier      PlanTier?
+  source    String    @default("SUBSCRIPTION") // SUBSCRIPTION | COMP | PURCHASE
+  grantedBy String?
+  expiresAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, contentId])
+  @@index([expiresAt])
+  @@map("entitlements")
+}
+
+model Device {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  type             DeviceType        @default(WEB)
+  fingerprint      String
+  lastActiveAt     DateTime          @default(now())
+  isRevoked        Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  playbackSessions PlaybackSession[]
+
+  @@unique([userId, fingerprint])
+  @@index([userId, isRevoked])
+  @@map("devices")
+}
+
+model PlaybackSession {
+  id            String                @id @default(uuid()) @db.Uuid
+  userId        String                @db.Uuid
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId     String                @db.Uuid
+  content       Content               @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episodeId     String?               @db.Uuid
+  episode       Episode?              @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  deviceId      String                @db.Uuid
+  device        Device                @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  tokenJti      String                @unique
+  quality       String                @default("720p")
+  status        PlaybackSessionStatus @default(ACTIVE)
+  ipAddress     String?
+  startedAt     DateTime              @default(now())
+  lastHeartbeat DateTime              @default(now())
+  expiresAt     DateTime
+  endedAt       DateTime?
+  revokedAt     DateTime?
+  revokeReason  String?
+
+  @@index([userId, status])
+  @@index([tokenJti])
+  @@index([expiresAt])
+  @@map("playback_sessions")
+}
+
+model WatchProgress {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @db.Uuid
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId           String   @db.Uuid
+  content             Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episodeId           String?  @db.Uuid
+  episode             Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  positionSeconds     Int      @default(0)
+  durationSeconds     Int      @default(0)
+  completed           Boolean  @default(false)
+  lastClientTimestamp BigInt   @default(0)
+  updatedAt           DateTime @updatedAt
+  createdAt           DateTime @default(now())
+
+  @@unique([userId, contentId, episodeId])
+  @@index([userId, updatedAt])
+  @@map("watch_progress")
+}
+
+model ProgressEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  idempotencyKey String   @unique
+  sessionId      String   @db.Uuid
+  userId         String   @db.Uuid
+  positionSec    Int
+  createdAt      DateTime @default(now())
+
+  @@index([sessionId])
+  @@map("progress_events")
+}
+
+model WatchHistory {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId      String   @db.Uuid
+  content        Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episodeId      String?  @db.Uuid
+  episode        Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  watchedSeconds Int      @default(0)
+  completed      Boolean  @default(false)
+  watchedAt      DateTime @default(now())
+
+  @@index([userId, watchedAt])
+  @@index([contentId])
+  @@map("watch_history")
+}
+
+model Playlist {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String         @db.Uuid
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  isPublic    Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  items       PlaylistItem[]
+
+  @@index([userId])
+  @@map("playlists")
+}
+
+model PlaylistItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  playlistId String   @db.Uuid
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  contentId  String   @db.Uuid
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  position   Int      @default(0)
+  addedAt    DateTime @default(now())
+
+  @@unique([playlistId, contentId])
+  @@index([playlistId, position])
+  @@map("playlist_items")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    // SUBSCRIPTION | PLAYBACK | SYSTEM | CONTENT
+  title     String
+  message   String
+  channel   String    @default("IN_APP") // IN_APP | EMAIL
+  isRead    Boolean   @default(false)
+  metadata  Json?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model WebhookEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  provider        String    // sandbox_payment | storage
+  providerEventId String    @unique
+  eventType       String
+  payload         Json
+  signature       String?
+  status          String    @default("PROCESSED") // PROCESSED | FAILED | IGNORED
+  errorMessage    String?
+  processedAt     DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+
+  @@index([provider, eventType])
+  @@map("webhook_events")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  resource   String
+  resourceId String?
+  requestId  String?
+  ipAddress  String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([resource, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SupportRequest {
+  id           String               @id @default(uuid()) @db.Uuid
+  userId       String               @db.Uuid
+  user         User                 @relation("SupportUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedToId String?              @db.Uuid
+  assignedTo   User?                @relation("SupportAgent", fields: [assignedToId], references: [id], onDelete: SetNull)
+  subject      String
+  description  String
+  status       SupportRequestStatus @default(OPEN)
+  resolution   String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@map("support_requests")
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("platform_settings")
+}

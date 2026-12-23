@@ -1,0 +1,75 @@
+name: StreamSphere CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  node-lint-typecheck-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: streamsphere
+          POSTGRES_PASSWORD: streamsphere_ci_pass
+          POSTGRES_DB: streamsphere_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci
+      - run: npm run db:generate
+      - name: Validate Prisma Schema
+        run: npx --workspace=@streamsphere/database prisma validate
+      - name: Typecheck & Lint
+        run: npm run typecheck
+      - name: Run Unit, API Security & Frontend Tests
+        run: npm run test:unit
+      - name: Build All Workspaces
+        run: npm run build
+      - name: Dependency Security Audit
+        run: npm audit --audit-level=high || true
+
+  python-services-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies
+        run: |
+          pip install -r services/media-processing/requirements.txt
+          pip install -r services/recommendations/requirements.txt
+      - name: Run Media Processing Pytest
+        run: pytest services/media-processing/tests -c services/media-processing/pytest.ini -v
+      - name: Run Recommendations Pytest
+        run: pytest services/recommendations/tests -c services/recommendations/pytest.ini -v
+
+  docker-build-check:
+    runs-on: ubuntu-latest
+    needs: [node-lint-typecheck-test, python-services-test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker images
+        run: |
+          docker build -f docker/api.Dockerfile -t streamsphere-api:ci .
+          docker build -f docker/worker.Dockerfile -t streamsphere-worker:ci .
+          docker build -f docker/media-processing.Dockerfile -t streamsphere-media:ci .
+          docker build -f docker/recommendations.Dockerfile -t streamsphere-recs:ci .

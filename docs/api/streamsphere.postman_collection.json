@@ -1,0 +1,62 @@
+{
+  "info": {
+    "name": "StreamSphere OTT Platform API",
+    "_postman_id": "streamsphere-api-v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "accessToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"viewer@streamsphere.local\",\"password\":\"StreamSphere123!\"}"
+        }
+      }
+    },
+    {
+      "name": "Catalog - Browse",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/catalog?page=1&limit=20"
+      }
+    },
+    {
+      "name": "Playback - Authorize",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/playback/authorize",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"contentId\":\"<content-uuid>\",\"deviceId\":\"<device-uuid>\",\"preferredQuality\":\"auto\"}"
+        }
+      }
+    },
+    {
+      "name": "Subscriptions - List Plans",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/subscriptions/plans"
+      }
+    },
+    {
+      "name": "Playlists - List Own",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/playlists"
+      }
+    }
+  ]
+}

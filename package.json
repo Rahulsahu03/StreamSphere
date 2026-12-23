@@ -1,0 +1,25 @@
+{
+  "name": "streamsphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StreamSphere - Video Content, Playback Entitlements & Subscription Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@streamsphere/api",
+    "dev:worker": "npm run dev --workspace=@streamsphere/worker",
+    "dev:web": "npm run dev --workspace=@streamsphere/web",
+    "build": "npm run build --workspace=@streamsphere/shared && npm run build --workspace=@streamsphere/database && npm run build --workspace=@streamsphere/api && npm run build --workspace=@streamsphere/worker && npm run build --workspace=@streamsphere/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:unit": "npm run test --workspace=@streamsphere/shared && npm run test --workspace=@streamsphere/api && npm run test --workspace=@streamsphere/worker && npm run test --workspace=@streamsphere/web",
+    "db:generate": "npm run generate --workspace=@streamsphere/database",
+    "db:migrate": "npm run migrate --workspace=@streamsphere/database",
+    "db:seed": "npm run seed --workspace=@streamsphere/database"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
