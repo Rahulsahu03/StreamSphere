@@ -21,6 +21,8 @@ async function handleRequest(req: Request): Promise<Response> {
 
   return new Promise<Response>((resolve, reject) => {
     const socket = new Socket();
+    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    Object.defineProperty(socket, 'remoteAddress', { value: clientIp, configurable: true });
     const incoming = new IncomingMessage(socket);
     incoming.method = req.method;
     incoming.url = fullPath;
@@ -58,8 +60,9 @@ async function handleRequest(req: Request): Promise<Response> {
           headers.set(k, String(v));
         }
       }
-      const body = Buffer.concat(chunks);
-      resolve(new Response(body, { status: res.statusCode || 200, headers }));
+      const status = res.statusCode || 200;
+      const body = status === 204 || status === 304 ? null : Buffer.concat(chunks);
+      resolve(new Response(body, { status, headers }));
       return origEnd(chunk, ...args);
     }) as any;
 

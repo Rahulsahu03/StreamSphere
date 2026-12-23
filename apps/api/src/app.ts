@@ -26,6 +26,9 @@ import { adminRouter } from './routes/admin';
 export function createApp() {
   const app = express();
 
+  app.set('trust proxy', 1);
+  app.set('etag', false);
+
   app.use(requestIdMiddleware);
   app.use(
     helmet({
@@ -46,12 +49,18 @@ export function createApp() {
     max: config.nodeEnv === 'test' ? 1000 : 180,
     standardHeaders: true,
     legacyHeaders: false,
+    validate: { xForwardedForHeader: false, ip: false },
   });
   app.use('/api', apiLimiter);
 
   // Health & Readiness
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'streamsphere-api', env: config.appEnv });
+    res.json({
+      status: 'ok',
+      service: 'streamsphere-api',
+      env: config.appEnv,
+      demoAccountsEnabled: config.enableDemoAccounts,
+    });
   });
 
   app.get('/ready', async (_req, res) => {
