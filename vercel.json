@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm install",
-  "buildCommand": "npm run build --workspace=@streamsphere/shared && npm run build --workspace=@streamsphere/web",
+  "buildCommand": "npm run build --workspace=@streamsphere/shared && npm run build --workspace=@streamsphere/database && npm run build --workspace=@streamsphere/api && npm run build --workspace=@streamsphere/web",
   "outputDirectory": "apps/web/.next"
 }

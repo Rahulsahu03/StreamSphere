@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
+    "@streamsphere/api": "*",
+    "@streamsphere/database": "*",
     "@streamsphere/shared": "*",
     "@tanstack/react-query": "^5.62.7",
     "hls.js": "^1.5.18",
