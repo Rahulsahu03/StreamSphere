@@ -15,9 +15,12 @@ export const config = {
   internalServiceSecret: process.env.INTERNAL_SERVICE_SECRET || 'dev-internal-service-secret-32chars',
   paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || 'dev-webhook-secret-change-in-production',
   cdnSigningSecret: process.env.CDN_SIGNING_SECRET || 'dev-cdn-signing-secret',
-  enableDemoAccounts: process.env.ENABLE_DEMO_ACCOUNTS
-    ? process.env.ENABLE_DEMO_ACCOUNTS === 'true'
-    : process.env.NODE_ENV !== 'production',
+  get enableDemoAccounts(): boolean {
+    const raw = (process.env['ENABLE_DEMO_ACCOUNTS'] ?? '').trim().toLowerCase();
+    if (raw === 'true' || raw === '1') return true;
+    if (raw === 'false' || raw === '0') return false;
+    return process.env['NODE_ENV'] !== 'production';
+  },
   storageProvider: process.env.STORAGE_PROVIDER || 'local',
   localStoragePath: process.env.LOCAL_STORAGE_PATH || './storage',
   minioEndpoint: process.env.MINIO_ENDPOINT || 'http://localhost:9000',
