@@ -36,6 +36,8 @@ jobs:
       - run: npm ci
       - run: npm run db:generate
       - name: Validate Prisma Schema
+        env:
+          DATABASE_URL: postgresql://streamsphere:streamsphere_ci_pass@localhost:5432/streamsphere_test?schema=public
         run: npx --workspace=@streamsphere/database prisma validate
       - name: Typecheck & Lint
         run: npm run typecheck
